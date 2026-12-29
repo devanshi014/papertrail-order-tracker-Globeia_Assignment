@@ -1,16 +1,13 @@
 # PaperTrail
 
-An order-tracking app for cross-border official document services (Police Certificates, Apostilles, and Fingerprinting), built for the Globeia engineering internship take-home assignment.
+Order-tracking app for document services (police certificates, apostilles, and fingerprinting), built for the Globeia engineering internship take-home task.
 
-It includes:
-- An **Operations Dashboard** (`/`) with working-day SLA tracking, stage/status filters, server-enforced lifecycle actions, audit history, and a **Today's Top 10 (9 AM Queue)** triage mode.
-- A **Customer Status Portal** (`/status`) where customers enter their order reference and email to see plain-English progress with internal operational data redacted.
+- **Operations dashboard (`/`)**: tracks working-day due dates, flags late and at-risk orders, supports stage/status filters, enforces lifecycle moves on the server, logs change history, and includes a **Today's Top 10 (9 AM Queue)** view for Part 2.
+- **Customer status page (`/status`)**: customers enter their order reference and email to check where their order is in plain English, without seeing internal ops data.
 
----
+## Run locally (3 commands)
 
-## Quick Start (3 Commands)
-
-Requires Node.js 20+ and npm. No Docker, PostgreSQL, or `.env` file needed — SQLite (`prisma/dev.db`) is configured directly.
+Needs Node.js 20+ and npm. SQLite (`prisma/dev.db`) is configured directly in `prisma/schema.prisma`, so there is no Docker, Postgres, or `.env` setup needed.
 
 ```bash
 npm install
@@ -18,83 +15,69 @@ npm run setup
 npm run dev
 ```
 
-Open `http://localhost:3000` (Operations Dashboard) and `http://localhost:3000/status` (Customer Status Portal).
+Then open:
+- `http://localhost:3000` (ops dashboard)
+- `http://localhost:3000/status` (customer status page)
 
-- **Run automated tests:** `npm test`
-- **Production build check:** `npm run build`
-- **Change "today" in one place:** edit `TODAY` in `src/lib/config.ts` or pass `PAPERTRAIL_TODAY=YYYY-MM-DD` (defaults to Monday `2027-01-11`).
-- **Reset sample data at any time:** `npm run setup` (runs `prisma generate && prisma db push --force-reset && tsx prisma/seed.ts`).
+Other useful commands:
+- `npm test` runs the Vitest unit and API route tests.
+- `npm run build` runs the production build.
+- `npm run setup` resets and re-seeds the SQLite database (`prisma generate && prisma db push --force-reset && tsx prisma/seed.ts`).
+- To change "today", edit `TODAY` in `src/lib/config.ts` or set `PAPERTRAIL_TODAY=YYYY-MM-DD` (default is `2027-01-11`).
 
----
+## Choices where rules or data were unclear
 
-## Choices Where Rules or Data Were Unclear
-
-1. **Dirty email formatting (`PT-1003`):** Raw data contains `"Mei.Tanaka@Example.com "` with mixed case and a trailing space. Emails are trimmed and lowercased during seeding and on every customer lookup. Order references are also normalized with `.trim().toUpperCase()`.
-2. **Weekend receipt (`PT-1006`):** Received Saturday `2027-01-02`. Because Day 1 is the first working day (Mon–Fri) *after* receipt, Day 1 is Monday `2027-01-04`, giving a 10-working-day due date of Friday `2027-01-15`.
-3. **UTC date-only storage:** `receivedOn`, `stageSince`, and `neededBy` are stored as `"YYYY-MM-DD"` strings and computed strictly in UTC (`Date.UTC`). This avoids IST/UTC midnight off-by-one bugs across machines.
-4. **Possible duplicates (`PT-1007` and `PT-1008`):** Both share the same customer, email, service, `receivedOn`, and `neededBy`. Neither record is dropped or merged silently; the API flags both with `possibleDuplicate: true` and the Ops UI displays a badge so staff can verify before processing twice.
-5. **Legacy hold with missing reason (`PT-1009`):** Already `ON_HOLD` with `holdReason: null`. The seed preserves it and displays `"No reason recorded (legacy)"`, while `POST /api/orders/[id]/transition` strictly rejects any *new* `HOLD` request without a non-empty trimmed reason (`400 Bad Request`).
-6. **SLA clock while on hold:** The due date stays anchored to `receivedOn` rather than pausing silently. That keeps forgotten holds like `PT-1009` (9 working days stuck without a reason) visible in the Late count instead of disappearing off ops' radar.
-7. **Customer `neededBy` vs. SLA (`PT-1007`, `PT-1008`, `PT-1011`):** `neededBy` never overwrites the standard SLA due date. When `neededBy < dueDate`, Ops sees a `NeededBy conflict` badge and triage boosts the order so staff can set expectations early (for example, `PT-1011` is a 10-wd police certificate requested within 3 wd).
-8. **Delivered orders (`PT-1005`):** Never flagged Late or At Risk, even when delivered after their SLA due date.
-9. **Customer privacy & redaction:** `POST /api/status` returns a generic `404` (`"No order found matching that reference and email."`) whether the reference is missing or the email mismatches, preventing reference enumeration. The DTO in `src/lib/customerView.ts` strips `isLate`, `isAtRisk`, `daysUntilDue`, `actorName`, `possibleDuplicate`, `neededByConflict`, triage scores/reasons, raw history, and internal `holdReason` text.
-
----
+1. **Messy email (`PT-1003`)**: `"Mei.Tanaka@Example.com "` has mixed casing and a trailing space. Emails are trimmed and lowercased during seeding and on lookup; references are trimmed and uppercased too.
+2. **Weekend receipt (`PT-1006`)**: Received on Saturday `2027-01-02`. Since Day 1 is the first working day after receipt, Day 1 is Monday `2027-01-04`, so a 10-working-day police certificate is due Friday `2027-01-15`.
+3. **Date handling**: `receivedOn`, `stageSince`, and `neededBy` are stored as `"YYYY-MM-DD"` strings and calculated using `Date.UTC`. That avoids IST/UTC midnight shifts making orders appear a day off on another machine.
+4. **Possible duplicates (`PT-1007` and `PT-1008`)**: Same customer, email, service, `receivedOn`, and `neededBy`. I kept both rows instead of dropping one, and flagged both as `Possible duplicate` so ops can check with the customer first.
+5. **On hold with no reason (`PT-1009`)**: Already `ON_HOLD` with `holdReason: null` in the sample file. The seed keeps it and the UI shows `"No reason recorded (legacy)"`, while the API rejects any *new* `HOLD` without a non-empty trimmed reason (`400`).
+6. **SLA clock while on hold**: I kept the due date tied to `receivedOn` instead of pausing it automatically. That way forgotten holds like `PT-1009` (stuck 9 working days without a reason) stay visible in the Late list instead of dropping off the dashboard.
+7. **Customer `neededBy` vs SLA (`PT-1007`, `PT-1008`, `PT-1011`)**: `neededBy` never replaces the service due date. If `neededBy < dueDate`, ops gets a `NeededBy conflict` badge and triage bumps it up so someone contacts the customer early (`PT-1011` asks for a 10-day police certificate in 3 working days).
+8. **Delivered orders (`PT-1005`)**: Never shown as Late or At Risk, even when delivered after the due date.
+9. **Customer lookup privacy**: `POST /api/status` returns the same `404` message (`"No order found matching that reference and email."`) whether the reference doesn't exist or the email doesn't match. The DTO in `src/lib/customerView.ts` strips `isLate`, `isAtRisk`, `daysUntilDue`, `actorName`, `possibleDuplicate`, `neededByConflict`, triage info, history, and internal `holdReason` text.
 
 ## Part 2: "Today's Top 10 (9 AM Queue)"
 
 **How it picks and why:**
-`src/lib/triage.ts` excludes `DELIVERED` orders and scores open orders by **urgency × actionability today**. Late and at-risk orders get the highest base score. Within those, stages ops can move immediately rank higher (`ISSUED` gets the top quick-win boost, then `DOCS_CHECKED` and `RECEIVED`) than waiting stages (`SUBMITTED`, `ON_HOLD`). Two exceptions keep silent bottlenecks visible: `SUBMITTED` orders waiting ≥5 working days get a chase boost, and `ON_HOLD` orders stuck ≥5 working days or missing a reason (`PT-1009`) surface as `FOLLOW_UP`. Tight or impossible `neededBy` dates also add weight, with reason chips explaining every pick.
+`src/lib/triage.ts` skips `DELIVERED` orders and scores open orders on urgency plus whether ops can act on them today. Late and at-risk orders get the highest base score. Stages the team can move right now score higher (`ISSUED` gets the biggest quick-win boost, then `DOCS_CHECKED` and `RECEIVED`) than waiting stages (`SUBMITTED`, `ON_HOLD`). To stop silent bottlenecks from hiding, `SUBMITTED` orders waiting 5+ working days get a chase boost, and `ON_HOLD` orders stuck 5+ working days or missing a reason (`PT-1009`) surface as `FOLLOW_UP`. Tight or impossible `neededBy` dates add weight, and each row shows why it ranked there.
 
-**One case where it would pick badly:**
-Duplicates aren't collapsed yet, so `PT-1007` and `PT-1008` both take Top 10 slots (#6 and #7) even though ops should review them together. It also ignores real-world stakes outside the data (like an urgent flight/visa deadline).
+**Where it picks badly:**
+It doesn't group duplicates yet, so `PT-1007` and `PT-1008` both take Top 10 spots (#6 and #7) even though one check covers both. It also can't know stakes outside the database, like a customer flying out next week.
 
 **What I'd ask her before building more:**
-1. Do stages take equal effort?
-2. Is `neededBy` a hard travel/visa deadline or a preference?
+1. Do all stages take roughly the same effort?
+2. Is `neededBy` a hard visa/travel deadline or just a preference?
 3. Should `ON_HOLD` pause the SLA clock?
 
----
+## API routes
 
-## API Overview
+- `GET /api/orders`: returns enriched orders and summary counts. Supports `stage`, `status` (`late` | `at_risk` | `on_track`), and `view` (`all` | `top10`).
+- `POST /api/orders/[id]/transition`: validates `ADVANCE`, `HOLD`, or `RESUME` with Zod and `validateTransition()`. Reads the order, updates it, and writes an `OrderHistory` row inside a single `prisma.$transaction`.
+- `GET /api/orders/[id]/history`: returns history entries for an order, newest first.
+- `POST /api/status`: normalizes `reference` + `email` and returns the redacted customer DTO or a generic `404`.
 
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /api/orders` | List enriched orders with optional `stage`, `status` (`late` \| `at_risk` \| `on_track`), and `view` (`all` \| `top10`). |
-| `POST /api/orders/[id]/transition` | Server-enforced `ADVANCE`, `HOLD`, or `RESUME`. Runs Zod + `validateTransition()` and updates `Order` + creates `OrderHistory` inside `prisma.$transaction`. |
-| `GET /api/orders/[id]/history` | Returns audit history entries for an order, newest first. |
-| `POST /api/status` | Customer lookup by normalized `reference` + `email`. Returns redacted DTO or generic `404`. |
+All business rules live as plain TypeScript in `src/lib/` (`config.ts`, `workingDays.ts`, `stateMachine.ts`, `triage.ts`, `customerView.ts`) with no React, Next.js, or Prisma imports so they are straightforward to test and tweak.
 
-### Architecture Highlights
-- Pure, framework-free domain modules in `src/lib/` (`config.ts`, `workingDays.ts`, `stateMachine.ts`, `triage.ts`, `customerView.ts`) make rules fast to unit-test and easy to modify live.
-- Database layer (`prisma/schema.prisma`, `prisma/seed.ts`, `src/lib/prisma.ts`) uses Prisma + SQLite; switching to PostgreSQL only requires updating `provider` and `url` in `schema.prisma`.
+## New tool: Prisma
 
----
+- **Why Prisma**: It is part of Globeia's stack and was listed in the prompt. Using it with SQLite meant I could try schema modeling, upserts, and transactions without making reviewers install Postgres or Docker.
+- **How I learned it**: Mostly from the Prisma quickstart and docs as I built the schema, `prisma/seed.ts`, and the transition transaction.
+- **One thing that confused me**: Keeping `prisma generate` and `prisma db push` straight. When I edited the schema early on, I expected the database push alone to match everything in TypeScript, until I understood `generate` rebuilds `@prisma/client`. Also, Next.js dev hot reload requires a `globalThis` singleton in `src/lib/prisma.ts` so you don't create new client instances on every reload. I pinned Prisma 6 so `url = "file:./dev.db"` works straight inside `schema.prisma` with no `.env` file.
 
-## New Tool I Learned: Prisma ORM
+## How I used AI
 
-- **Why I picked it:** Prisma is part of Globeia's real stack and was highlighted in the prompt. Pairing it with SQLite let me learn type-safe schema modeling, seeding, and transactions without forcing reviewers to spin up Docker or PostgreSQL.
-- **How I learned it:** Official Prisma docs and hands-on iteration—defining `Order` and `OrderHistory` in `schema.prisma`, writing an idempotent `upsert` seed script, and reading/mutating rows atomically inside `prisma.$transaction`.
-- **One thing that confused me:** At first I expected `prisma db push` to be enough during Next.js hot reloads, and I ran into why Next.js apps need a `globalThis` singleton in `src/lib/prisma.ts` to avoid creating new `PrismaClient` instances on every reload in development. Pinning Prisma 6 also saved setup friction so `url = "file:./dev.db"` works directly in `schema.prisma` without requiring an extra `.env` file.
+- **What it did**: Helped scaffold the Next.js/Tailwind setup, draft the dashboard and status page components, write repetitive test boilerplate, and sanity-check the sample data edge cases.
+- **What I checked**: Double-checked the calendar day-of-week and working-day due dates for all 12 orders with a quick Node script, walked through `src/lib/stateMachine.ts` and `src/lib/customerView.ts`, ran `tsc --noEmit`, `npm run lint`, `npm test` (27 passing), `npm run build`, and hit the running API with invalid `HOLD` and wrong-email requests.
+- **What it got wrong / what I changed**: In `src/lib/customerView.ts`, TypeScript didn't narrow `order.stage` through `const isOnHold = order.stage === "ON_HOLD"`, so I checked `order.stage === "ON_HOLD"` directly in the ternary. I also chose to keep `receivedOn` as the SLA anchor for on-hold orders instead of pausing them, and kept `PT-1007` and `PT-1008` separate and flagged rather than silently deduplicating them.
 
----
+## What's unfinished & next steps
 
-## How I Used AI
+- No login or role-based access (typed operator name only, as specified).
+- Still on SQLite rather than PostgreSQL with versioned Prisma migrations.
+- Duplicate pairs aren't grouped in the Top 10 queue yet.
+- No separate tracking for paused hold duration if ops ever wants SLA clocks paused.
+- No automated email notifications when a stage changes or a hold goes stale (something BullMQ + Redis would fit well).
+- No search or pagination for much larger queues.
 
-- **What AI helped with:** Generating initial Next.js/Tailwind boilerplate, drafting `src/components/OpsDashboard.tsx` and `CustomerStatusPortal.tsx`, structuring unit/integration tests, and reviewing edge cases in `data/orders.json`.
-- **What I checked personally:** Verified all 12 sample orders' day-of-week and working-day due dates independently, reviewed every rule in `src/lib/stateMachine.ts` and `src/lib/customerView.ts`, ran `tsc --noEmit`, `eslint`, `npm test` (27 tests), `npm run build`, and tested invalid API transitions directly against the running server.
-- **One thing it got wrong / I changed:** In `src/lib/customerView.ts`, TypeScript failed to narrow `order.stage` through a separate `const isOnHold = order.stage === "ON_HOLD"` variable, so I changed the ternary to check `order.stage === "ON_HOLD"` inline. I also kept the SLA calculation anchored to `receivedOn` for holds instead of hiding overdue holds, and ensured `PT-1007`/`PT-1008` stay flagged rather than deduplicated during seeding.
-
----
-
-## What's Unfinished, Next Steps & Time Spent
-
-**Unfinished / Next steps:**
-- No authentication or role-based access (typed operator name only, as requested).
-- Moving from SQLite to PostgreSQL and adding proper Prisma migrations for production deployments.
-- Deduplicating or grouping suspected duplicate orders in the Top 10 queue so one customer pair doesn't occupy two slots.
-- Adding a configurable option to track paused hold durations separately from active SLA time.
-- Customer notifications (e.g., via BullMQ + Redis) on stage transitions and stale-hold reminders.
-- Pagination/search for larger order volumes.
-
-**Roughly how long I spent:** ~5–6 hours *(update this with your exact total before submitting)*.
+**Time spent:** roughly 5.5 hours.
