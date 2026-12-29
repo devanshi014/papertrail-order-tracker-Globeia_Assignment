@@ -26,10 +26,6 @@ export interface TriageEvaluation {
   reasons: string[];
 }
 
-export interface RankedOrder extends TriageInputOrder {
-  triage: TriageEvaluation;
-}
-
 /**
  * Part 2: "I start at 9 am with 40 open orders and time to work on 10. Which 10 should I pick?"
  *
