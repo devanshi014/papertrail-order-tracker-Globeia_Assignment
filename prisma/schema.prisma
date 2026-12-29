@@ -1,0 +1,46 @@
+// Prisma schema for PaperTrail (SQLite for zero-friction local setup).
+// To switch to PostgreSQL in production, change `provider` to "postgresql"
+// and `url` to `env("DATABASE_URL")`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Order {
+  id           Int            @id @default(autoincrement())
+  reference    String         @unique
+  customerName String
+  email        String
+  service      String // POLICE_CERT | APOSTILLE | FINGERPRINT
+  receivedOn   String // YYYY-MM-DD (UTC date-only string to avoid timezone drift)
+  stage        String // RECEIVED | DOCS_CHECKED | SUBMITTED | ISSUED | DELIVERED | ON_HOLD
+  stageSince   String // YYYY-MM-DD
+  neededBy     String? // YYYY-MM-DD (optional customer-requested date)
+  heldFrom     String? // Stage left when moved to ON_HOLD
+  holdReason   String? // Required for new holds; nullable to preserve legacy seed row PT-1009
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  history      OrderHistory[]
+
+  @@index([stage])
+  @@index([email, service, receivedOn])
+}
+
+model OrderHistory {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  action    String // ADVANCE | HOLD | RESUME
+  fromStage String
+  toStage   String
+  reason    String?
+  actorName String
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
+}
