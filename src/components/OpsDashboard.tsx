@@ -253,8 +253,11 @@ export function OpsDashboard({ initialData }: { initialData: OrdersApiResponse }
               <h1 className="text-xl font-semibold tracking-tight text-slate-900">
                 PaperTrail Operations
               </h1>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200">
-                Today: {formatDisplayDate(today)}
+              <span
+                title="Fixed reference date from the assignment spec — change in src/lib/config.ts"
+                className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200"
+              >
+                Simulated Today: {formatDisplayDate(today)}
               </span>
             </div>
             <p className="text-xs text-slate-500 sm:pl-11">
@@ -275,7 +278,7 @@ export function OpsDashboard({ initialData }: { initialData: OrdersApiResponse }
                 type="text"
                 value={operatorName}
                 onChange={(e) => handleOperatorChange(e.target.value)}
-                placeholder="e.g. Ankit Sharma"
+                placeholder="e.g. Devanshi"
                 className={`w-52 rounded-md border bg-white px-3 py-1.5 text-sm text-slate-900 shadow-xs outline-none transition placeholder:text-slate-400 focus:ring-2 ${
                   operatorError
                     ? "border-red-400 focus:border-red-500 focus:ring-red-100"
