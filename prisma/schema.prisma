@@ -1,14 +1,13 @@
-// Prisma schema for PaperTrail (SQLite for zero-friction local setup).
-// To switch to PostgreSQL in production, change `provider` to "postgresql"
-// and `url` to `env("DATABASE_URL")`.
+// Prisma schema for PaperTrail (PostgreSQL deployment branch for Neon + Vercel).
+// The `main` branch uses SQLite for zero-friction 3-command local setup.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 model Order {
